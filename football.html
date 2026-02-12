@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Football League | Firebase Pro</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+    <style>
+        :root { --primary: #16a34a; --dark-bg: #0f172a; --card-bg: #1e293b; }
+        body { margin:0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--dark-bg); color:white; }
+        header { background: var(--primary); padding: 20px; text-align: center; font-size: 24px; font-weight: bold; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+        
+        nav { background: #15803d; display: flex; justify-content: center; padding: 10px; sticky: top; }
+        nav button { padding: 10px 20px; border: none; background: transparent; color: white; cursor: pointer; font-weight: bold; transition: 0.3s; border-radius: 5px; }
+        nav button:hover { background: rgba(255,255,255,0.2); }
+        
+        .section { display: none; padding: 20px; max-width: 900px; margin: auto; animation: fadeIn 0.5s; }
+        .active { display: block; }
+        @keyframes fadeIn { from {opacity: 0;} to {opacity: 1;} }
+
+        .form-box { background: var(--card-bg); padding: 20px; border-radius: 10px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; }
+        input { padding: 10px; border-radius: 5px; border: 1px solid #334155; background: #0f172a; color: white; outline: none; }
+        
+        button.main-btn { background: var(--primary); color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        button.main-btn:hover { background: #15803d; }
+
+        table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 10px; overflow: hidden; margin-top: 20px; }
+        th, td { padding: 12px; text-align: center; border-bottom: 1px solid #334155; }
+        th { background: #22c55e; color: white; text-transform: uppercase; font-size: 14px; }
+        tr:hover { background: rgba(255,255,255,0.05); }
+
+        .goal-btn { background: #16a34a; color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; }
+        .del-btn { background: #ef4444; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; margin-left: 5px; }
+    </style>
+</head>
+<body>
+
+<header>Pro Football League Manager</header>
+
+<nav>
+    <button onclick="showSection('home')">Home</button>
+    <button onclick="showSection('fixtures')">Fixtures</button>
+    <button onclick="showSection('players')">Scorers</button>
+    <button onclick="showSection('points')">Table</button>
+</nav>
+
+<div id="home" class="section active">
+    <div style="text-align: center; margin-top: 50px;">
+        <h2>Welcome to the League!</h2>
+        <p>Real-time match tracking, automated points table, and goal scorer rankings.</p>
+        <img src="https://cdn-icons-png.flaticon.com/512/53/53283.png" width="100" style="filter: invert(1); margin-top: 20px;">
+    </div>
+</div>
+
+<div id="fixtures" class="section">
+    <h2>Update Match Result</h2>
+    <div class="form-box">
+        <input id="team1" placeholder="Home Team">
+        <input id="goal1" type="number" placeholder="0" style="width: 50px;">
+        <span style="font-weight: bold;">VS</span>
+        <input id="goal2" type="number" placeholder="0" style="width: 50px;">
+        <input id="team2" placeholder="Away Team">
+        <button class="main-btn" onclick="addMatch()">Save Result</button>
+    </div>
+
+    <table>
+        <thead><tr><th>Home</th><th>Result</th><th>Away</th><th>Action</th></tr></thead>
+        <tbody id="fixtureTable"></tbody>
+    </table>
+</div>
+
+<div id="players" class="section">
+    <h2>Add Player Stats</h2>
+    <div class="form-box">
+        <input id="playerName" placeholder="Player Name">
+        <input id="playerGoals" type="number" placeholder="Goals">
+        <button class="main-btn" onclick="addPlayer()">Add Player</button>
+    </div>
+
+    <table>
+        <thead><tr><th>Rank</th><th>Player</th><th>Goals</th><th>Update</th></tr></thead>
+        <tbody id="playerTable"></tbody>
+    </table>
+</div>
+
+<div id="points" class="section">
+    <h2>League Standings</h2>
+    <table>
+        <thead>
+            <tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>Pts</th></tr>
+        </thead>
+        <tbody id="pointsTable"></tbody>
+    </table>
+</div>
+
+<script>
+// 🔴 আপনার Firebase Config এখানে বসান (আমি আপনার দেওয়া আগের তথ্য অনুযায়ী সেট করেছি)
+const firebaseConfig = {
+  apiKey: "AIzaSyCkYMVn0Jh4Oo8Mgm8WyVAOVe65lSLGeks",
+  authDomain: "barrahms-app.firebaseapp.com",
+  projectId: "barrahms-app",
+  storageBucket: "barrahms-app.firebasestorage.app",
+  messagingSenderId: "886499355529",
+  appId: "1:886499355529:web:051977ab95fdc3d9b5cf58",
+  measurementId: "G-34HG0VVZFY"
+};
+
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// Navigation Function
+function showSection(id){
+    document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
+    document.getElementById(id).classList.add("active");
+}
+
+// MATCH LOGIC
+function addMatch(){
+    let t1=document.getElementById("team1").value.trim();
+    let g1=parseInt(document.getElementById("goal1").value);
+    let t2=document.getElementById("team2").value.trim();
+    let g2=parseInt(document.getElementById("goal2").value);
+    
+    if(t1 && t2 && !isNaN(g1) && !isNaN(g2)){
+        db.ref("matches").push({t1, g1, t2, g2});
+        // Clear Inputs
+        document.getElementById("team1").value=""; document.getElementById("goal1").value="";
+        document.getElementById("team2").value=""; document.getElementById("goal2").value="";
+    } else { alert("Please fill all fields!"); }
+}
+
+db.ref("matches").on("value", snapshot => {
+    let table = document.getElementById("fixtureTable");
+    table.innerHTML = "";
+    let teams = {};
+
+    snapshot.forEach(child => {
+        let m = child.val();
+        let key = child.key;
+        table.innerHTML += `<tr>
+            <td>${m.t1}</td>
+            <td style="font-weight:bold; color:#22c55e;">${m.g1} - ${m.g2}</td>
+            <td>${m.t2}</td>
+            <td><button class="del-btn" onclick="deleteData('matches','${key}')">❌</button></td>
+        </tr>`;
+
+        // Points Calculation
+        if(!teams[m.t1]) teams[m.t1] = {p:0, w:0, d:0, l:0, pts:0};
+        if(!teams[m.t2]) teams[m.t2] = {p:0, w:0, d:0, l:0, pts:0};
+
+        teams[m.t1].p++; teams[m.t2].p++;
+
+        if(m.g1 > m.g2){ teams[m.t1].w++; teams[m.t1].pts += 3; teams[m.t2].l++; }
+        else if(m.g2 > m.g1){ teams[m.t2].w++; teams[m.t2].pts += 3; teams[m.t1].l++; }
+        else { teams[m.t1].d++; teams[m.t2].d++; teams[m.t1].pts += 1; teams[m.t2].pts += 1; }
+    });
+    updatePointsUI(teams);
+});
+
+function updatePointsUI(teams) {
+    let table = document.getElementById("pointsTable");
+    table.innerHTML = "";
+    let arr = Object.keys(teams).map(t => ({team: t, ...teams[t]}));
+    arr.sort((a,b) => b.pts - a.pts || (b.w - a.w)); // Sort by Pts then Wins
+
+    arr.forEach((t, i) => {
+        table.innerHTML += `<tr>
+            <td>${i+1}</td>
+            <td style="text-align:left; padding-left:20px;">${t.team}</td>
+            <td>${t.p}</td><td>${t.w}</td><td>${t.d}</td><td>${t.l}</td>
+            <td style="font-weight:bold;">${t.pts}</td>
+        </tr>`;
+    });
+}
+
+// PLAYER LOGIC
+function addPlayer(){
+    let name = document.getElementById("playerName").value.trim();
+    let goals = parseInt(document.getElementById("playerGoals").value);
+    if(name && !isNaN(goals)){
+        db.ref("players").push({name, goals});
+        document.getElementById("playerName").value="";
+        document.getElementById("playerGoals").value="";
+    }
+}
+
+db.ref("players").on("value", snapshot => {
+    let table = document.getElementById("playerTable");
+    table.innerHTML = "";
+    let players = [];
+    snapshot.forEach(s => { players.push({...s.val(), key: s.key}); });
+    players.sort((a,b) => b.goals - a.goals);
+
+    players.forEach((p, i) => {
+        table.innerHTML += `<tr>
+            <td>${i+1}</td>
+            <td>${p.name}</td>
+            <td style="font-weight:bold; color:#22c55e;">${p.goals}</td>
+            <td>
+                <button class="goal-btn" onclick="updateGoal('${p.key}',${p.goals})">+1 Goal</button>
+                <button class="del-btn" onclick="deleteData('players','${p.key}')">🗑️</button>
+            </td>
+        </tr>`;
+    });
+});
+
+function updateGoal(key, currentGoals){
+    db.ref("players/" + key).update({goals: currentGoals + 1});
+}
+
+// Generic Delete Function
+function deleteData(path, key){
+    if(confirm("Are you sure?")) {
+        db.ref(path + "/" + key).remove();
+    }
+}
+</script>
+
+</body>
+</html>
